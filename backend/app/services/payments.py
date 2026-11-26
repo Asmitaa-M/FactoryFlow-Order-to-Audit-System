@@ -34,8 +34,10 @@ def record_payment(db: Session, *, user: User, customer_id: int, amount: Decimal
             Payment.reference_number == reference_number)):
         raise Conflict(f"A {mode} payment with reference {reference_number} is already recorded")
 
+    # Lock the open invoices so a concurrent credit note or cancellation waits (or is seen) before we allocate.
     invoices = db.scalars(select(Invoice).where(Invoice.customer_id == customer.id, Invoice.status == "POSTED")
-                          .order_by(Invoice.invoice_date, Invoice.id)).all()
+                          .order_by(Invoice.invoice_date, Invoice.id)
+                          .with_for_update().execution_options(populate_existing=True)).all()
     due = {inv.id: outstanding_amount(db, inv) for inv in invoices}
     by_id = {inv.id: inv for inv in invoices}
     if allocations is None:

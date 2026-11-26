@@ -3,6 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal as D
 from threading import Barrier
 
+import pytest
+
 from app.benchmark import user
 from app.core.database import SessionLocal
 from app.core.errors import BusinessError
@@ -93,3 +95,33 @@ def test_simultaneous_payments_cannot_exceed_outstanding(ids, db):
 
     results = race(pay, pay)  # invoice total is 1050
     assert results.count("ok") == 1, results
+
+
+@pytest.mark.parametrize("other", ["credit_note", "cancel"])
+def test_payment_cannot_race_a_credit_note_or_cancellation(ids, other):
+    """Whatever wins, an invoice must never end up over-settled or paid after cancellation."""
+    for attempt in range(8):
+        with SessionLocal() as db:
+            order_id = make_order(ids, "2", approve=True)
+            invoice = invoicing.create_invoice(db, user=user(db, "admin"), order_id=order_id)
+            db.commit()
+            if other == "credit_note":
+                dispatching.post_dispatch(db, user=user(db, "admin"), invoice_id=invoice.id,
+                                          dispatch_date=today_ist())
+                db.commit()
+            invoice_id, line_id, total = invoice.id, invoice.items[0].id, invoice.total_amount
+
+        def pay(session, actor):
+            payments.record_payment(session, user=actor, customer_id=ids["CUST-A"], amount=total,
+                                    payment_date=today_ist(), mode="CASH",
+                                    allocations=[{"invoice_id": invoice_id, "amount": total}])
+
+        def reverse(session, actor):
+            if other == "cancel":
+                invoicing.cancel_invoice(session, user=actor, invoice_id=invoice_id, reason="race")
+            else:
+                invoicing.create_credit_note(session, user=actor, invoice_id=invoice_id, invoice_item_id=line_id,
+                                             quantity=D("2"), restock=False, reason="race")
+
+        results = race(pay, reverse)
+        assert results.count("ok") == 1, (attempt, results)
