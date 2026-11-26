@@ -5,45 +5,14 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { Browser, expect, Page, test } from "@playwright/test";
+import { expect, Page, test } from "@playwright/test";
+import { confirm, MOBILE, nav, PASSWORD, placeOrder, problems, signIn } from "./helpers";
 
-const PASSWORD = process.env.SEED_DEMO_PASSWORD!;
 const SHOTS = path.resolve(__dirname, "../../docs/screenshots");
-const MOBILE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-const problems: string[] = [];
 
 test.describe.configure({ mode: "serial" });
 
-async function signIn(browser: Browser, username: string, options: object = { viewport: { width: 1366, height: 900 } }): Promise<Page> {
-  const context = await browser.newContext({ baseURL: "http://127.0.0.1:3100", acceptDownloads: true, ...options });
-  const page = await context.newPage();
-  page.on("pageerror", (e) => problems.push(`${username}: ${e.message}`));
-  page.on("response", (r) => { if (r.status() >= 500) problems.push(`${username}: ${r.status()} ${r.url()}`); });
-  await page.goto("/login");
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  return page;
-}
-
-async function confirm(page: Page, button: string, reason?: string) {
-  await page.getByRole("button", { name: button, exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  if (reason) await dialog.getByLabel("Reason").fill(reason);
-  await dialog.getByRole("button", { name: "Confirm" }).click();
-}
-
 const shot = (page: Page, name: string) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
-const nav = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).click();
-
-async function placeOrder(page: Page, customer: string, quantity: string) {
-  await page.goto("/orders/new");
-  await page.getByLabel("Customer", { exact: true }).selectOption({ label: customer });
-  await page.getByLabel("Product", { exact: true }).selectOption({ label: "Murukku 200 g" });
-  await page.getByLabel("Quantity").fill(quantity);
-}
-
 test.afterEach(() => expect(problems, "no page errors or server errors").toEqual([]));
 
 test("login rejects a wrong password and protects pages", async ({ page }) => {
@@ -268,5 +237,21 @@ test("offline order is queued, synchronised once, and not duplicated", async ({ 
   await page.reload();
   await expect(page.getByText("SYNCED")).toBeVisible();
   await expect(page.getByRole("row", { name: /₹350\.00/ })).toHaveCount(1);
+  await page.context().close();
+});
+
+test("a queued order the server refuses is shown as failed and not created", async ({ browser }) => {
+  const page = await signIn(browser, "salesman_a", MOBILE);
+  await page.evaluate(async () => {
+    const me = await (await fetch("/api/auth/me")).json();
+    const [customer] = await (await fetch("/api/customers")).json();
+    const [product] = await (await fetch("/api/products")).json();
+    localStorage.setItem("factoryflow.orderQueue", JSON.stringify([{ id: "stale-price-order-1", userId: me.id, label: "Stale price", status: "PENDING",
+      savedAt: new Date().toISOString(), body: { customer_id: customer.id, client_request_id: "stale-price-order-1", lines: [{ product_id: product.id, quantity: "3", rate: "45" }] } }]));
+  });
+  await page.goto("/orders");
+  await expect(page.getByText("FAILED")).toBeVisible();
+  await expect(page.getByText("please review the order")).toBeVisible();
+  await expect(page.getByRole("row", { name: /₹135\.00/ })).toHaveCount(0);
   await page.context().close();
 });
