@@ -6,7 +6,7 @@ import { date, inr, qty, today, words } from "@/lib/format";
 import { api } from "@/services/api";
 import type { Row } from "@/types";
 
-interface Spec { name: string; label: string; type?: "select" | "checkbox" | "date"; options?: [string, string][]; optional?: boolean; initial?: string | boolean; createOnly?: boolean }
+interface Spec { name: string; label: string; type?: "select" | "checkbox" | "date"; options?: [string, string][]; optional?: boolean; initial?: string | boolean; createOnly?: boolean; editOnly?: boolean }
 
 /** One form + table for a master list. Editing is offered where the API supports PUT. */
 function Master({ path, title, specs, columns, editable, onSaved }:
@@ -16,7 +16,7 @@ function Master({ path, title, specs, columns, editable, onSaved }:
   const [form, setForm] = useState<Row>(blank);
   const [editing, setEditing] = useState<number | null>(null);
   const action = useAction();
-  const shown = specs.filter((s) => !(editing && s.createOnly));
+  const shown = specs.filter((s) => (editing ? !s.createOnly : !s.editOnly));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -131,7 +131,7 @@ export default function Masters() {
           { name: "reorder_level", label: "Reorder level", initial: "0" },
           { name: "hsn_code", label: "HSN code (products)", optional: true, createOnly: true },
           { name: "pack_size", label: "Pack size (products)", optional: true, createOnly: true },
-          { name: "is_active", label: "Active", type: "checkbox", initial: true }]}
+          { name: "is_active", label: "Active", type: "checkbox", initial: true, editOnly: true }]}
         columns={[{ key: "code", label: "Code" }, { key: "name", label: "Name" }, { key: "item_type", label: "Category", render: (r: Row) => words(r.item_type) },
           { key: "base_uom", label: "Unit" }, { key: "reorder_level", label: "Reorder level", render: (r: Row) => qty(r.reorder_level) }, { key: "is_active", label: "Active", render: yesNo }]} />}
       {tab === "Prices" && <Master key="p" path="/prices" title="Product price lists (new price = new effective date)"
