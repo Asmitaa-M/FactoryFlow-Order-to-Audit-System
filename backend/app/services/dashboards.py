@@ -120,7 +120,8 @@ def dashboard(db: Session, user: User) -> dict:
         produced = reports.production_report(db, month)
         open_rows = reports.open_items(db, today)
         data["month_sales"] = _net_sales(sales)
-        data["month_gst"] = reports.gst_summary(db, month).totals
+        gst = reports.gst_summary(db, month).totals
+        data["month_gst"] = {**gst, "tax_total": gst["cgst"] + gst["sgst"] + gst["igst"]}
         data["month_purchases"] = reports.purchase_register(db, month).totals
         data["month_production"] = {"runs": len(produced.rows), "good_units": produced.totals["good"],
                                     "total_cost": produced.totals["total_cost"]}
