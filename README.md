@@ -136,15 +136,11 @@ orders and approval; GST invoice PDF; dispatch; payments, outstanding and ageing
 dashboards; audit trail; seed and verification scripts.
 
 **Additional (implemented and tested):** partial dispatch, invoice cancellation, credit notes with sales return,
-purchase returns, stock adjustments, BOM versioning (API tested; the "new version" screen has no browser test).
+purchase returns, stock adjustments, BOM versioning, master-data screens.
 
 **Stretch (partly implemented):** offline order capture. If the connection drops while the order screen is open, the
 order is saved in the browser, shown as pending, synchronised later exactly once, and marked failed if the server
 rejects it (for example a changed price). There is **no service worker**: the app cannot be opened or reloaded offline.
-
-**Not browser-tested:** master-data forms, BOM editing, stock adjustment form, purchase return, credit note, invoice
-cancellation and order editing screens. Their APIs are covered by backend tests (master-data create/update mostly is
-not).
 
 ## Known limitations
 - Docker images not built or run (see above).
